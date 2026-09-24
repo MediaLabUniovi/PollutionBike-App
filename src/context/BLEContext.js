@@ -1,6 +1,5 @@
 import React, { createContext, useContext } from 'react';
-// import useBLE from '../hooks/useBLE'; // Real implementation (Requires Native Build)
-import useBLE from '../hooks/useBLEMock'; // Mock implementation (Works in Expo Go)
+import useBLE from '../hooks/useBLE';
 
 const BLEContext = createContext(null);
 

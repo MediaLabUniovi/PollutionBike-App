@@ -9,9 +9,10 @@ import base64 from "react-native-base64";
 import BluetoothStateManager from 'react-native-bluetooth-state-manager';
 import * as FileSystem from 'expo-file-system';
 
-const SERVICE_UUID = "";
-const STEP_DATA_CHAR_UUID = "";
-const SETTINGS_CHAR_UUID = "";
+// Must match codigo/bici/src/config.h in the sensor firmware.
+const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+const STEP_DATA_CHAR_UUID = "beefcafe-36e1-4688-b7f5-00000000000b";
+const SETTINGS_CHAR_UUID = "beefcafe-36e1-4688-b7f5-00000000000c";
 
 function useBLE() {
   const bleManager = useMemo(() => new BleManager(), []);
@@ -109,7 +110,6 @@ function useBLE() {
     try {
       const deviceConnection = await bleManager.connectToDevice(device.id);
       console.log("Connected to Device", deviceConnection.name);
-      setConnectedDevice(deviceConnection);
 
       // Negotiate MTU for Android (iOS handles this automatically)
       // JSON payloads > 20 bytes require larger MTU or chunking. We request 512.
@@ -124,7 +124,8 @@ function useBLE() {
 
       await deviceConnection.discoverAllServicesAndCharacteristics();
       bleManager.stopDeviceScan();
-      startStreamingData(deviceConnection);
+      await startStreamingData(deviceConnection);
+      setConnectedDevice(deviceConnection);
     } catch (e) {
       console.log("FAILED TO CONNECT", e);
     }
@@ -191,7 +192,7 @@ function useBLE() {
 
       // 1. General Data / Status Updates
       if (parsed.temp !== undefined || parsed.hum !== undefined || parsed.files !== undefined || parsed.status !== undefined || parsed.type === "settings") {
-        setSensorData(prev => Object.assign(prev || {}, parsed));
+        setSensorData(prev => ({ ...prev, ...parsed, status: parsed.status, type: parsed.type }));
       }
 
     } catch (e) {

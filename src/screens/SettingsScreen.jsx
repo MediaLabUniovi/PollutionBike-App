@@ -59,13 +59,18 @@ export default function SettingsScreen() {
     useEffect(() => {
         if (connectedDevice) {
             // Request file list and settings on mount
-            writeToDevice(connectedDevice, { cmd: "listFiles" });
-            writeToDevice(connectedDevice, { cmd: "getSettings" });
+            const loadDeviceData = async () => {
+                await writeToDevice(connectedDevice, { cmd: "listFiles" });
+                await writeToDevice(connectedDevice, { cmd: "getSettings" });
+            };
+            loadDeviceData();
+        } else {
+            setStoredFiles([]);
         }
     }, [connectedDevice]);
 
     useEffect(() => {
-        if (sensorData?.files) {
+        if (Array.isArray(sensorData?.files)) {
             setStoredFiles(sensorData.files);
         }
         if (sensorData?.status === "deleted") {
@@ -255,6 +260,7 @@ export default function SettingsScreen() {
                             </View>
                             <TouchableOpacity
                                 onPress={() => writeToDevice(connectedDevice, { cmd: "listFiles" })}
+                                disabled={!connectedDevice}
                                 style={{ marginLeft: 'auto', padding: 8 }}
                             >
                                 <RefreshCw size={16} color={colors.primary} />
@@ -263,7 +269,11 @@ export default function SettingsScreen() {
 
                         <View style={styles.dataDumpContent}>
                             {storedFiles.length === 0 ? (
-                                <Text style={styles.noFilesText}>No hay archivos o lista no actualizada</Text>
+                                <Text style={styles.noFilesText}>
+                                    {!connectedDevice
+                                        ? 'Conecta el sensor por Bluetooth para consultar sus archivos.'
+                                        : 'No hay archivos o lista no actualizada. Pulsa actualizar para consultar el sensor.'}
+                                </Text>
                             ) : (
                                 storedFiles.map((file, index) => (
                                     <View key={index} style={styles.fileItem}>
