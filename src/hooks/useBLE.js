@@ -245,7 +245,8 @@ function useBLE() {
 
   const uploadFileToMedialab = async (content, fileName) => {
     // Clean filename (remove start slash if present)
-    const cleanFileName = fileName.startsWith('/') ? fileName.substring(1) : fileName;
+    const safeFileName = typeof fileName === 'string' && fileName.length > 0 ? fileName : 'datos.csv';
+    const cleanFileName = safeFileName.startsWith('/') ? safeFileName.substring(1) : safeFileName;
 
     console.log("Uploading to cloud...");
 
@@ -269,20 +270,17 @@ function useBLE() {
       const response = await fetch('https://medialab-uniovi.es/bike_pollution/upload.php', {
         method: 'POST',
         body: body,
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
       });
 
       const text = await response.text();
-      console.log("Server Response:", text);
+      console.log("Server Response:", response.status, text);
 
       // 3. Clean up temp file (optional but good practice)
       try {
         await FileSystem.deleteAsync(fileUri);
       } catch (e) { /* ignore */ }
 
-      if (text.includes("El archivo es valido") || text.includes("Ride inserted")) {
+      if (response.ok && (text.includes("El archivo es valido") || text.includes("Ride inserted"))) {
         setTransferStatus("Success");
       } else {
         setTransferStatus("Error");
