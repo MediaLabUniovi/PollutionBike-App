@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated, Easing, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated, Easing, ActivityIndicator, Modal, Alert } from 'react-native';
 import { ChevronLeft, Clock, MapPin, Download, ChevronRight, Wifi, WifiOff, Battery, Zap, Settings, Trash2, RefreshCw, Check, X, Smartphone } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useBLEContext } from '../context/BLEContext';
@@ -50,6 +50,7 @@ export default function SettingsScreen() {
     const [isDumping, setIsDumping] = useState(false);
     const [showIntervalPicker, setShowIntervalPicker] = useState(false);
     const [showGpsPicker, setShowGpsPicker] = useState(false);
+    const [savingGps, setSavingGps] = useState(false);
 
     const [progress] = useState(new Animated.Value(0));
 
@@ -205,10 +206,20 @@ export default function SettingsScreen() {
                                     return (
                                         <TouchableOpacity
                                             key={mode.value}
-                                            onPress={() => {
-                                                setGpsMode(mode.value);
-                                                writeToDevice(connectedDevice, { gpsMode: mode.value });
-                                                setShowGpsPicker(false);
+                                            disabled={savingGps || !connectedDevice}
+                                            onPress={async () => {
+                                                setSavingGps(true);
+                                                try {
+                                                    const success = await writeToDevice(connectedDevice, { gpsMode: mode.value });
+                                                    if (!success) {
+                                                        Alert.alert('No se pudo cambiar el GPS', 'Comprueba la conexión Bluetooth y vuelve a intentarlo.');
+                                                        return;
+                                                    }
+                                                    await writeToDevice(connectedDevice, { cmd: 'getSettings' });
+                                                    setShowGpsPicker(false);
+                                                } finally {
+                                                    setSavingGps(false);
+                                                }
                                             }}
                                             style={[
                                                 styles.gpsOptionItem,

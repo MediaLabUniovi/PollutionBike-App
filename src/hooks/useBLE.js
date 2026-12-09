@@ -191,7 +191,7 @@ function useBLE() {
       }
 
       // 1. General Data / Status Updates
-      if (parsed.temp !== undefined || parsed.hum !== undefined || parsed.files !== undefined || parsed.status !== undefined || parsed.type === "settings") {
+      if (['temp', 'hum', 'pm25', 'pm10', 'bat', 'lat', 'lon', 'gpsStatus', 'files', 'status'].some(key => parsed[key] !== undefined) || parsed.type === "settings") {
         setSensorData(prev => ({ ...prev, ...parsed, status: parsed.status, type: parsed.type }));
       }
 
@@ -225,7 +225,7 @@ function useBLE() {
   const writeToDevice = async (device, value) => {
     if (!device) {
       console.log("No Device Connected");
-      return;
+      return false;
     }
 
     try {
@@ -239,8 +239,10 @@ function useBLE() {
         base64Value
       );
       console.log("Written data: ", value);
+      return true;
     } catch (e) {
       console.log("FAILED TO WRITE", e);
+      return false;
     }
   };
 

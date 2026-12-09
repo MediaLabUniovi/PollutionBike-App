@@ -45,7 +45,8 @@ export default function DashboardScreen() {
             // Real or Mock sensor data from ESP32 / Mock hook
             if (sensorData.status) {
                 setData(prev => ({ ...prev, status: sensorData.status }));
-            } else {
+            }
+            if (['temp', 'hum', 'pm25', 'pm10', 'lat', 'lon'].some(key => sensorData[key] !== undefined)) {
                 // Regular sensor data
                 setData(prev => ({
                     ...prev,
@@ -55,10 +56,13 @@ export default function DashboardScreen() {
                     pm10: sensorData.pm10 !== undefined ? sensorData.pm10 : prev.pm10,
                     battery: sensorData.bat !== undefined ? sensorData.bat : prev.battery,
                     lastUpdated: new Date(),
-                    location: (sensorData.lat && sensorData.lon && (sensorData.lat !== 0 || sensorData.lon !== 0))
-                        ? `${sensorData.lat.toFixed(5)}, ${sensorData.lon.toFixed(5)}`
+                    location: sensorData.gpsStatus === 'unavailable'
+                        ? "Sin señal GPS · midiendo sensores"
+                        : (Number.isFinite(sensorData.lat) && Number.isFinite(sensorData.lon) &&
+                            (sensorData.gpsStatus === 'real' || sensorData.lat !== 0 || sensorData.lon !== 0))
+                        ? `${sensorData.lat.toFixed(5)}, ${sensorData.lon.toFixed(5)}${sensorData.gpsStatus === 'simulated' ? ' · Simulado' : sensorData.gpsStatus === 'stale' ? ' · Última posición (sin señal)' : ''}`
                         : "Sin señal GPS",
-                    status: "measuring"
+                    status: sensorData.status || "measuring"
                 }));
             }
         } else {
