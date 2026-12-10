@@ -8,6 +8,12 @@ import {
 import base64 from "react-native-base64";
 import BluetoothStateManager from 'react-native-bluetooth-state-manager';
 import * as FileSystem from 'expo-file-system';
+import {
+  sanitizeCsvForUpload,
+  buildValidationErrorMessage,
+  buildSuccessMessage,
+  parseUploadResponse,
+} from '../utils/csvUpload';
 
 // Must match codigo/bici/src/config.h in the sensor firmware.
 const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
@@ -24,14 +30,13 @@ function useBLE() {
   const transferBufferRef = useRef("");
   const currentTransferFileRef = useRef("");
   const expectedSizeRef = useRef(0);
+  const isTransferringRef = useRef(false);
 
   // File Transfer State (UI)
   const [transferProgress, setTransferProgress] = useState(0);
   const [isTransferring, setIsTransferring] = useState(false);
   const [transferStatus, setTransferStatus] = useState("Idle"); // Idle, Transferring, Uploading, Success, Error
-  const [transferBuffer, setTransferBuffer] = useState("");
-  const [currentTransferFile, setCurrentTransferFile] = useState("");
-  const [expectedSize, setExpectedSize] = useState(0);
+  const [transferMessage, setTransferMessage] = useState("");
 
   const requestAndroid31Permissions = async () => {
     const result = await PermissionsAndroid.requestMultiple([
@@ -136,6 +141,12 @@ function useBLE() {
       bleManager.cancelDeviceConnection(connectedDevice.id);
       setConnectedDevice(null);
       setSensorData(null);
+      if (isTransferringRef.current) {
+        isTransferringRef.current = false;
+        setIsTransferring(false);
+        setTransferStatus("Error");
+        setTransferMessage("Conexión Bluetooth cerrada durante la transferencia.");
+      }
     }
   };
 
@@ -162,9 +173,11 @@ function useBLE() {
         transferBufferRef.current = "";
         currentTransferFileRef.current = parsed.file;
         expectedSizeRef.current = parsed.size;
+        isTransferringRef.current = true;
 
         setIsTransferring(true);
         setTransferStatus("Transferring");
+        setTransferMessage("");
         setTransferProgress(0);
         console.log("File Transfer Started:", parsed.file, "Size:", parsed.size);
         return;
@@ -182,8 +195,8 @@ function useBLE() {
       }
 
       if (parsed.type === "fileEnd") {
+        isTransferringRef.current = false;
         setIsTransferring(false);
-        setTransferStatus("Uploading");
         setTransferProgress(1);
         console.log("File Transfer Completed. Buffer Size:", transferBufferRef.current.length);
         uploadFileToMedialab(transferBufferRef.current, currentTransferFileRef.current);
@@ -212,6 +225,12 @@ function useBLE() {
             if (device?.id) bleManager.cancelDeviceConnection(device.id);
             setConnectedDevice(null);
             setSensorData(null);
+            if (isTransferringRef.current) {
+              isTransferringRef.current = false;
+              setIsTransferring(false);
+              setTransferStatus("Error");
+              setTransferMessage("Conexión Bluetooth perdida durante la transferencia.");
+            }
             return;
           }
           onStepUpdate(error, characteristic);
@@ -247,16 +266,30 @@ function useBLE() {
   };
 
   const uploadFileToMedialab = async (content, fileName) => {
-    // Clean filename (remove start slash if present)
-    const safeFileName = typeof fileName === 'string' && fileName.length > 0 ? fileName : 'datos.csv';
-    const cleanFileName = safeFileName.startsWith('/') ? safeFileName.substring(1) : safeFileName;
+    const sanitized = sanitizeCsvForUpload(content);
+    if (!sanitized.ok) {
+      console.warn("CSV validation failed:", sanitized);
+      setTransferStatus("Error");
+      setTransferMessage(buildValidationErrorMessage(sanitized));
+      return;
+    }
 
-    console.log("Uploading to cloud...");
+    // Clean filename (remove leading slashes and unsafe path chars)
+    const safeFileName = typeof fileName === 'string' && fileName.length > 0 ? fileName : 'datos.csv';
+    const cleanFileName = safeFileName.replace(/^\/+/, '').replace(/[^a-zA-Z0-9._-]/g, '_') || 'datos.csv';
+
+    setTransferStatus("Uploading");
+    setTransferMessage("Enviando a medialab-uniovi.es...");
+    console.log(
+      `Uploading to cloud (${sanitized.validCount} valid rows, ${sanitized.droppedCount} dropped)...`
+    );
+
+    const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    const fileUri = baseDir + cleanFileName;
 
     try {
-      // 1. Write content to a temporary file
-      const fileUri = FileSystem.documentDirectory + (cleanFileName || 'temp.csv');
-      await FileSystem.writeAsStringAsync(fileUri, content, {
+      // 1. Write sanitized CSV content to a temporary file
+      await FileSystem.writeAsStringAsync(fileUri, sanitized.csv, {
         encoding: FileSystem.EncodingType.UTF8,
       });
 
@@ -265,7 +298,7 @@ function useBLE() {
       // 2. Upload file
       const body = new FormData();
       body.append('csv', {
-        name: cleanFileName || 'datos.csv',
+        name: cleanFileName,
         type: 'text/csv',
         uri: fileUri,
       });
@@ -278,24 +311,33 @@ function useBLE() {
       const text = await response.text();
       console.log("Server Response:", response.status, text);
 
-      // 3. Clean up temp file (optional but good practice)
-      try {
-        await FileSystem.deleteAsync(fileUri);
-      } catch (e) { /* ignore */ }
-
-      if (response.ok && (text.includes("El archivo es valido") || text.includes("Ride inserted"))) {
+      const uploadResult = parseUploadResponse(response.status, response.ok, text);
+      if (uploadResult.ok) {
         setTransferStatus("Success");
+        setTransferMessage(buildSuccessMessage(sanitized, uploadResult.rideId));
       } else {
         setTransferStatus("Error");
+        setTransferMessage(uploadResult.error);
       }
     } catch (error) {
       console.error("Upload failed", error);
       setTransferStatus("Error");
+      setTransferMessage("Error de conexión con el servidor. Comprueba tu acceso a Internet.");
+    } finally {
+      // 3. Clean up temp file
+      try {
+        await FileSystem.deleteAsync(fileUri, { idempotent: true });
+      } catch (e) { /* ignore */ }
     }
   };
 
   const resetTransferStatus = () => {
+    isTransferringRef.current = false;
+    transferBufferRef.current = "";
+    currentTransferFileRef.current = "";
+    expectedSizeRef.current = 0;
     setTransferStatus("Idle");
+    setTransferMessage("");
     setTransferProgress(0);
     setIsTransferring(false);
   };
@@ -312,6 +354,7 @@ function useBLE() {
     transferProgress,
     isTransferring,
     transferStatus,
+    transferMessage,
     resetTransferStatus
   };
 }

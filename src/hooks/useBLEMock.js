@@ -110,6 +110,7 @@ export default function useBLEMock() {
         transferProgress: 0,
         isTransferring: false,
         transferStatus: "Idle",
+        transferMessage: "",
         resetTransferStatus: () => { },
     };
 }

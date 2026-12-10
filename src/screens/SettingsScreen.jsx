@@ -42,8 +42,10 @@ export default function SettingsScreen() {
         transferProgress,
         isTransferring,
         transferStatus,
+        transferMessage,
         resetTransferStatus
     } = useBLEContext();
+    const isBusyTransferring = isTransferring || transferStatus === "Uploading";
     const [storedFiles, setStoredFiles] = useState([]);
     const [measureInterval, setMeasureInterval] = useState(30);
     const [gpsMode, setGpsMode] = useState("continuous");
@@ -291,20 +293,23 @@ export default function SettingsScreen() {
                                         <Text style={styles.fileName}>{file}</Text>
                                         <View style={styles.fileActions}>
                                             <TouchableOpacity
+                                                disabled={isBusyTransferring}
                                                 onPress={() => writeToDevice(connectedDevice, { cmd: "uploadFile", file: file })}
-                                                style={[styles.actionButton, { backgroundColor: colors.primary + '1A' }]}
+                                                style={[styles.actionButton, { backgroundColor: colors.primary + '1A', opacity: isBusyTransferring ? 0.4 : 1 }]}
                                             >
                                                 <Zap size={16} color={colors.primary} />
                                             </TouchableOpacity>
                                             <TouchableOpacity
+                                                disabled={isBusyTransferring}
                                                 onPress={() => writeToDevice(connectedDevice, { cmd: "transferFile", file: file })}
-                                                style={[styles.actionButton, { backgroundColor: colors.success + '1A', marginRight: 8 }]}
+                                                style={[styles.actionButton, { backgroundColor: colors.success + '1A', marginRight: 8, opacity: isBusyTransferring ? 0.4 : 1 }]}
                                             >
                                                 <Smartphone size={16} color={colors.success} />
                                             </TouchableOpacity>
                                             <TouchableOpacity
+                                                disabled={isBusyTransferring}
                                                 onPress={() => writeToDevice(connectedDevice, { cmd: "deleteFile", file: file })}
-                                                style={[styles.actionButton, { backgroundColor: colors.destructive + '1A' }]}
+                                                style={[styles.actionButton, { backgroundColor: colors.destructive + '1A', opacity: isBusyTransferring ? 0.4 : 1 }]}
                                             >
                                                 <Trash2 size={16} color={colors.destructive} />
                                             </TouchableOpacity>
@@ -349,9 +354,9 @@ export default function SettingsScreen() {
                         )}
 
                         <Text style={styles.modalStatus}>
-                            {transferStatus === "Uploading" ? "Enviando a medialab-uniovi.es" :
-                                transferStatus === "Success" ? "Archivo subido correctamente." :
-                                    transferStatus === "Error" ? "Fallo al subir archivo." :
+                            {transferStatus === "Uploading" ? (transferMessage || "Enviando a medialab-uniovi.es") :
+                                transferStatus === "Success" ? (transferMessage || "Archivo subido correctamente.") :
+                                    transferStatus === "Error" ? (transferMessage || "Fallo al subir archivo.") :
                                         `${Math.round(transferProgress * 100)}%`}
                         </Text>
 
